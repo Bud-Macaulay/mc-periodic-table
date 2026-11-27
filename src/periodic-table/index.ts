@@ -256,15 +256,6 @@ export class PeriodicTable extends HTMLElement {
     this.scheduleNotify();
   }
 
-  get fBlockOffsetPx(): number {
-    return Number(this.getAttribute("f-block-offset-px") ?? 0);
-  }
-
-  set fBlockOffsetPx(v: number) {
-    this.setAttribute("f-block-offset-px", String(v));
-    if (this.shadowRoot) this.render();
-  }
-
   getElementData(atomic: number): Record<string, string | number | null | undefined> {
     const data: Record<string, string | number | null | undefined> = {};
     const slots = this._fields;
