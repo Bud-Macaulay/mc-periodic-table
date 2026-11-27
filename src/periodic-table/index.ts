@@ -306,8 +306,13 @@ export class PeriodicTable extends HTMLElement {
 
   private applyTransforms(base: string, transforms: ColorTransform[] = []) {
     let color = hexToRgb(base ?? "#ffffff");
+    let alpha = 1;
 
     for (const t of transforms) {
+      if (t.type === "alpha") {
+        alpha = t.value;
+      }
+
       if (t.type === "mix") {
         color = mix(color, hexToRgb(t.color), t.amount);
       }
@@ -321,7 +326,9 @@ export class PeriodicTable extends HTMLElement {
       }
     }
 
-    return rgbToHex(color);
+    // alpha < 1 appends an alpha byte: #rrggbbaa
+    const aa = alpha < 1 ? Math.round(alpha * 255).toString(16).padStart(2, "0") : "";
+    return rgbToHex(color) + aa;
   }
 
   private getBaseColor(atomic: number): string {

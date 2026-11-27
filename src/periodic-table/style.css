@@ -84,7 +84,7 @@
 }
 
 .f-block-row {
-  transform: translateY(var(--f-offset, 0px));
+  transform: translateY(var(--f-offset, 0px)) scale(var(--scale, 1));
 }
 
 .slot {
