@@ -27,6 +27,14 @@ const DEFAULT_STATE_STYLE: Required<StateStyle> = {
 // defined slots inside the cell as strings.
 type CellSlot = "topLeft" | "topCenter" | "topRight" | "center" | "bottom";
 
+const SLOT_SELECTORS: Record<CellSlot, string> = {
+  topLeft: ".top-left",
+  topCenter: ".top-center",
+  topRight: ".top-right",
+  center: ".center",
+  bottom: ".bottom",
+};
+
 // loading of a flat array that maps to [0,118] # index 0 should be blank
 type DataSource =
   | Array<string | number | null | undefined>
@@ -82,21 +90,6 @@ export class PeriodicTable extends HTMLElement {
   }
 
   private _stateStyle?: StateStyle;
-
-  private get resolvedStateStyle(): Required<StateStyle> {
-    return {
-      base: this._stateStyle?.base ?? DEFAULT_STATE_STYLE.base,
-      transforms: {
-        0: [],
-        1: [],
-        2: [],
-        3: [],
-        4: [],
-        ...DEFAULT_STATE_STYLE.transforms,
-        ...this._stateStyle?.transforms,
-      },
-    };
-  }
 
   private onPointerOver = (e: PointerEvent) => {
     const el = (e.target as HTMLElement)?.closest(".cell");
@@ -239,18 +232,7 @@ export class PeriodicTable extends HTMLElement {
 
     // re-render visuals for ALL affected cells
     for (const [atomic, el] of this.cells.entries()) {
-      const value = this.state.get(atomic) ?? 0;
-
-      el.setAttribute("data-state", String(value));
-
-      const base = this.getBaseColor(atomic);
-
-      if (value === 0) {
-        el.style.background = base;
-      } else {
-        const transforms = this.resolvedStateStyle.transforms[value] ?? [];
-        el.style.background = this.applyTransforms(base, transforms);
-      }
+      this.paint(atomic, el);
     }
 
     this.scheduleNotify();
@@ -270,18 +252,6 @@ export class PeriodicTable extends HTMLElement {
       }
     }
     return data;
-  }
-
-  private getFieldValue(slot: CellSlot, atomic: number): string {
-    const source = this.fields?.[slot];
-
-    if (!source) return "";
-
-    if (typeof source === "function") {
-      return String(source(atomic) ?? "");
-    }
-
-    return String(source[atomic] ?? "");
   }
 
   onChange?: (state: Record<number, number>) => void;
@@ -357,7 +327,19 @@ export class PeriodicTable extends HTMLElement {
       return palette[paletteIndex];
     }
 
-    return this.resolvedStateStyle.base;
+    return this._stateStyle?.base ?? DEFAULT_STATE_STYLE.base;
+  }
+
+  // sync a cell's data-state and background with this.state
+  private paint(atomic: number, el: HTMLElement) {
+    const value = this.state.get(atomic) ?? 0;
+    const base = this.getBaseColor(atomic);
+    // user transforms override the defaults per state
+    const transforms =
+      this._stateStyle?.transforms?.[value] ?? DEFAULT_STATE_STYLE.transforms[value] ?? [];
+
+    el.setAttribute("data-state", String(value));
+    el.style.background = value === 0 ? base : this.applyTransforms(base, transforms);
   }
 
   private toggle(id: number) {
@@ -367,10 +349,7 @@ export class PeriodicTable extends HTMLElement {
         this.state.set(key, 0);
 
         const el = this.cells.get(key);
-        if (el) {
-          el.setAttribute("data-state", "0");
-          el.style.background = this.getBaseColor(key);
-        }
+        if (el) this.paint(key, el);
       }
     }
 
@@ -383,46 +362,17 @@ export class PeriodicTable extends HTMLElement {
     const cell = this.cells.get(id);
     if (!cell) return;
 
-    cell.setAttribute("data-state", String(next));
-
-    const base = this.getBaseColor(id);
-
-    if (next === 0) {
-      cell.style.background = base;
-    } else {
-      const transforms = this.resolvedStateStyle.transforms[next] ?? [];
-      cell.style.background = this.applyTransforms(base, transforms);
-    }
+    this.paint(id, cell);
 
     this.scheduleNotify();
   }
 
   private updateFields() {
     for (const [atomic, el] of this.cells.entries()) {
-      const topLeft = el.querySelector(".top-left");
-      const topCenter = el.querySelector(".top-center");
-      const topRight = el.querySelector(".top-right");
-      const center = el.querySelector(".center");
-      const bottom = el.querySelector(".bottom");
+      const data = this.getElementData(atomic);
 
-      if (topLeft) {
-        topLeft.textContent = this.getFieldValue("topLeft", atomic);
-      }
-
-      if (topCenter) {
-        topCenter.textContent = this.getFieldValue("topCenter", atomic);
-      }
-
-      if (topRight) {
-        topRight.textContent = this.getFieldValue("topRight", atomic);
-      }
-
-      if (center) {
-        center.textContent = this.getFieldValue("center", atomic);
-      }
-
-      if (bottom) {
-        bottom.textContent = this.getFieldValue("bottom", atomic);
+      for (const [slot, selector] of Object.entries(SLOT_SELECTORS)) {
+        el.querySelector(selector)!.textContent = String(data[slot] ?? "");
       }
     }
   }
@@ -471,14 +421,8 @@ export class PeriodicTable extends HTMLElement {
       const atomic = index + 1;
       const el = document.createElement("div");
 
-      const base = this.getBaseColor(atomic);
-      const value = this.state.get(atomic) ?? 0;
-
       el.className = "cell";
-      el.style.background =
-        value === 0
-          ? base
-          : this.applyTransforms(base, this.resolvedStateStyle.transforms[value] ?? []);
+      this.paint(atomic, el);
 
       el.dataset.atomic = String(atomic);
 
@@ -490,7 +434,6 @@ export class PeriodicTable extends HTMLElement {
         el.classList.add("f-block-row");
       }
 
-      el.setAttribute("data-state", String(value));
       el.innerHTML = this.renderCell(atomic);
 
       this.cells.set(atomic, el);
