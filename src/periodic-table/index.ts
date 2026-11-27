@@ -166,7 +166,7 @@ export class PeriodicTable extends HTMLElement {
       let min = Infinity;
       let max = -Infinity;
 
-      for (let atomic = 1; atomic < layout.length; atomic++) {
+      for (let atomic = 1; atomic <= layout.length; atomic++) {
         const val = getValue(atomic);
         if (val !== null && val !== undefined) {
           this._colorByPropertyValues.set(atomic, val);
@@ -217,13 +217,14 @@ export class PeriodicTable extends HTMLElement {
     this.render();
     this.shadowRoot!.addEventListener("click", this.onClick);
     this.shadowRoot!.addEventListener("pointermove", this.onPointerOver);
-    this.shadowRoot!.addEventListener("pointerleave", this.onPointerLeave);
+    // pointerleave does not reach the shadow root, so listen on the host.
+    this.addEventListener("pointerleave", this.onPointerLeave);
   }
 
   disconnectedCallback() {
     this.shadowRoot?.removeEventListener("click", this.onClick);
     this.shadowRoot?.removeEventListener("pointermove", this.onPointerOver);
-    this.shadowRoot?.removeEventListener("pointerleave", this.onPointerLeave);
+    this.removeEventListener("pointerleave", this.onPointerLeave);
   }
 
   getState() {
@@ -347,7 +348,7 @@ export class PeriodicTable extends HTMLElement {
     }
 
     const key = String(atomic);
-    const overrides = this.stateStyle?.baseByAtomic;
+    const overrides = this._stateStyle?.baseByAtomic;
     if (overrides && key in overrides) {
       return overrides[key];
     }
@@ -446,30 +447,17 @@ export class PeriodicTable extends HTMLElement {
 
   private renderCell(atomic: number) {
     return `
-    <div class="slot top-left">
-      ${this.getFieldValue("topLeft", atomic)}
-    </div>
-
-    <div class="slot top-center">
-      ${this.getFieldValue("topCenter", atomic)}
-    </div>
-
-    <div class="slot top-right">
-      ${this.getFieldValue("topRight", atomic)}
-    </div>
-
-    <div class="slot center">
-      ${this.getFieldValue("center", atomic)}
-    </div>
-
-    <div class="slot bottom">
-      ${this.getFieldValue("bottom", atomic)}
-    </div>
+    <div class="slot top-left"></div>
+    <div class="slot top-center"></div>
+    <div class="slot top-right"></div>
+    <div class="slot center"></div>
+    <div class="slot bottom"></div>
   `;
   }
 
   private render() {
-    const root = this.shadowRoot!;
+    const root = this.shadowRoot;
+    if (!root) return; // not connected yet; connectedCallback renders.
     this.cells.clear();
 
     root.innerHTML = `
@@ -486,9 +474,13 @@ export class PeriodicTable extends HTMLElement {
       const el = document.createElement("div");
 
       const base = this.getBaseColor(atomic);
+      const value = this.state.get(atomic) ?? 0;
 
       el.className = "cell";
-      el.style.background = base;
+      el.style.background =
+        value === 0
+          ? base
+          : this.applyTransforms(base, this.resolvedStateStyle.transforms[value] ?? []);
 
       el.dataset.atomic = String(atomic);
 
@@ -500,7 +492,7 @@ export class PeriodicTable extends HTMLElement {
         el.classList.add("f-block-row");
       }
 
-      el.setAttribute("data-state", "0");
+      el.setAttribute("data-state", String(value));
       el.innerHTML = this.renderCell(atomic);
 
       this.cells.set(atomic, el);
@@ -508,6 +500,9 @@ export class PeriodicTable extends HTMLElement {
 
       this.applyCellMode(atomic, el);
     });
+
+    // fill slots via textContent so field values are never parsed as HTML
+    this.updateFields();
   }
 }
 
